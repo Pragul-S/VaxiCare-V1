@@ -2,7 +2,7 @@
 APScheduler Background Job Service
 
 Safely starts the APScheduler background reminder job once per process,
-guarding against duplicate jobs when Flask's debug reloader is active.
+guarding against duplicate jobs in debug reloaders and production restarts.
 """
 
 import logging
@@ -11,6 +11,14 @@ from app.extensions import scheduler
 from app.services.reminder_service import run_reminder_check
 
 logger = logging.getLogger(__name__)
+
+
+def _scheduled_reminder_job(app):
+    """Run reminder check safely inside scheduler thread without crashing the worker."""
+    try:
+        run_reminder_check(app)
+    except Exception as exc:
+        logger.exception("Scheduled vaccination reminder job failed: %s", exc)
 
 
 def init_scheduler(app):
@@ -32,13 +40,14 @@ def init_scheduler(app):
     interval_minutes = app.config.get("REMINDER_CHECK_INTERVAL_MINUTES", 60)
 
     scheduler.add_job(
-        func=run_reminder_check,
+        func=_scheduled_reminder_job,
         trigger="interval",
         minutes=interval_minutes,
         args=[app],
         id="vaxicare_daily_reminder_check",
         replace_existing=True,
         max_instances=1,
+        coalesce=True,
     )
     scheduler.start()
     logger.info(

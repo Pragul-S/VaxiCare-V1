@@ -25,18 +25,19 @@ class Config:
     )
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=12)
 
-    # MongoDB Settings
-    MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/vaxicare")
-    MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "vaxicare")
+    # MongoDB Settings (supports both local MongoDB and MongoDB Atlas SRV URIs)
+    MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/vaxicare").strip()
+    MONGO_DB_NAME = os.getenv("MONGO_DB_NAME", "vaxicare").strip()
 
-    # CORS Settings (comma-separated list of allowed frontend origins)
+    # CORS & Frontend URL Settings (strip trailing slashes for exact browser Origin matching)
     CORS_ORIGINS = [
-        origin.strip()
+        origin.strip().rstrip("/")
         for origin in os.getenv(
             "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
         ).split(",")
         if origin.strip()
     ]
+    FRONTEND_URL = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
 
     # Flask-Mail Settings (optional for email alerts)
     MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.gmail.com")

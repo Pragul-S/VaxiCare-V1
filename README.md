@@ -17,6 +17,7 @@ A full-stack web application that helps hospitals manage pediatric immunization 
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
 - [Environment Configuration](#environment-configuration)
+- [Deployment (Render + MongoDB Atlas)](#deployment-render--mongodb-atlas)
 - [Application Screenshots](#application-screenshots)
 - [Future Improvements](#future-improvements)
 - [Learning and Development](#learning-and-development)
@@ -134,6 +135,7 @@ VaxiCare-V1/
     ├── package-lock.json
     ├── vite.config.js
     ├── public/
+    │   ├── _redirects
     │   └── favicon.svg
     └── src/
         ├── App.jsx
@@ -306,7 +308,75 @@ Based on `frontend/.env.example`:
 
 | Variable | Description | Example Placeholder |
 | :--- | :--- | :--- |
-| `VITE_API_BASE_URL` | Base URL of the Flask REST API | `http://localhost:5000/api` |
+| `VITE_API_URL` | Base URL of the Flask backend (automatically appends `/api` if omitted) | `http://localhost:5000` |
+
+---
+
+## Deployment (Render + MongoDB Atlas)
+
+This project is structured to deploy as two separate services on **Render** connected to **MongoDB Atlas**.
+
+### 1. Create a MongoDB Atlas Cluster
+
+1. Sign in to [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) and create a free shared cluster (`M0`).
+2. Choose a cloud provider and region close to your Render region.
+
+### 2. Configure Database User and Network Access
+
+1. Under **Database Access**, create a database user with a strong password and **Read and write to any database** permissions.
+2. Under **Network Access**, add an IP access entry allowing Render's outbound connections (for a Render free-tier web service without static outbound IPs, allow `0.0.0.0/0` or configure your Render outbound IP addresses).
+
+### 3. Get the MongoDB Atlas Connection String
+
+1. Click **Connect** → **Drivers** (Python) and copy your SRV connection string.
+2. Replace `<username>` and `<password>` and add `/vaxicare` before the query parameters:
+
+```text
+mongodb+srv://USERNAME:PASSWORD@CLUSTER.mongodb.net/vaxicare?retryWrites=true&w=majority
+```
+
+### 4. Deploy the Flask Backend on Render (Web Service)
+
+1. In Render, click **New +** → **Web Service** and connect `Pragul-S/VaxiCare-V1`.
+2. Configure the service settings:
+   - **Root Directory:** `backend`
+   - **Runtime:** `Python 3`
+   - **Build Command:** `pip install -r requirements.txt`
+   - **Start Command:** `gunicorn --workers 1 --threads 4 --bind 0.0.0.0:$PORT run:app`
+   - **Health Check Path:** `/api/health`
+3. Add these Environment Variables in the Render Backend dashboard:
+   - `FLASK_ENV=production`
+   - `SECRET_KEY` *(generate a strong random secret)*
+   - `JWT_SECRET_KEY` *(generate a separate strong random secret)*
+   - `MONGO_URI` *(your MongoDB Atlas connection string)*
+   - `MONGO_DB_NAME=vaxicare`
+   - `CORS_ORIGINS=https://YOUR-FRONTEND-URL.onrender.com`
+   - `FRONTEND_URL=https://YOUR-FRONTEND-URL.onrender.com`
+   - `ENABLE_SCHEDULER=true`
+   - `REMINDER_CHECK_INTERVAL_MINUTES=60`
+   - *(Optional for email alerts)* `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USE_TLS`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_DEFAULT_SENDER`
+
+> **Note on Scheduled Reminders & File Uploads:** Running Gunicorn with `--workers 1 --threads 4` ensures APScheduler runs once per instance without duplicate scheduler threads, and MongoDB's unique `reminder_key` index prevents duplicate notifications across restarts. Note that Render's free web tier sleeps after 15 minutes of inactivity (pausing background timers until woken by traffic), and local `uploads/` files are ephemeral unless you attach a Render Persistent Disk.
+
+### 5. Deploy the React Frontend on Render (Static Site)
+
+1. In Render, click **New +** → **Static Site** and connect `Pragul-S/VaxiCare-V1`.
+2. Configure the Static Site settings:
+   - **Root Directory:** `frontend`
+   - **Build Command:** `npm install && npm run build`
+   - **Publish Directory:** `dist`
+3. Add this Environment Variable:
+   - `VITE_API_URL=https://YOUR-BACKEND-URL.onrender.com`
+4. Under **Redirects/Rewrites**, add a client-side routing rewrite so refreshing React Router pages works cleanly:
+   - **Source:** `/*`
+   - **Destination:** `/index.html`
+   - **Action:** `Rewrite`
+5. Once the Static Site URL is created, verify `CORS_ORIGINS` and `FRONTEND_URL` on the Backend Web Service match your exact frontend `https://...onrender.com` URL.
+
+### 6. Test the Deployed Application
+
+1. Visit `https://YOUR-BACKEND-URL.onrender.com/api/health` and confirm it returns `{"database": "connected", "status": "ok"}`.
+2. Open `https://YOUR-FRONTEND-URL.onrender.com` in your browser and verify login, role dashboards, child registration, parent invitation/OTP linking, vaccination scheduling, and CSV exports using synthetic test records.
 
 ---
 

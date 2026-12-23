@@ -1,7 +1,21 @@
 import axios from "axios";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+function resolveApiBaseUrl() {
+  const configured = (
+    import.meta.env.VITE_API_URL ||
+    import.meta.env.VITE_API_BASE_URL ||
+    (import.meta.env.DEV ? "http://localhost:5000/api" : "")
+  )
+    .trim()
+    .replace(/\/+$/, "");
+
+  if (!configured) {
+    return "/api";
+  }
+  return configured.endsWith("/api") ? configured : `${configured}/api`;
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 /**
  * Centralized Axios instance configured for VaxiCare Flask REST API.

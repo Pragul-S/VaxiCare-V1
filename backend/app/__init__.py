@@ -59,19 +59,35 @@ def create_app(config_overrides=None):
     app.register_blueprint(notification_bp)
     app.register_blueprint(report_bp)
 
+    # Root endpoint for quick Render service verification
+    @app.route("/", methods=["GET"])
+    def index():
+        return jsonify(
+            {
+                "service": "VaxiCare Backend API",
+                "status": "ok",
+                "health": "/api/health",
+            }
+        ), 200
+
     # Health check endpoint
     @app.route("/api/health", methods=["GET"])
     def health_check():
         try:
             db.command("ping")
             db_status = "connected"
+            status_code = 200
         except Exception:
             db_status = "disconnected"
-        return jsonify({"status": "ok", "database": db_status}), 200
+            status_code = 503
+        return jsonify({"status": "ok" if status_code == 200 else "degraded", "database": db_status}), status_code
 
     # Safe uploaded file serving endpoint
     @app.route("/api/uploads/<path:filename>", methods=["GET"])
     def serve_upload(filename):
+        full_path = os.path.join(app.config["UPLOAD_FOLDER"], filename)
+        if not os.path.isfile(full_path):
+            return jsonify({"error": "Uploaded file not found."}), 404
         return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
 
     # Consistent JWT error handlers
