@@ -1,11 +1,12 @@
 """
 File Upload Helpers
 
-Validates uploaded file extensions and saves files safely with unique names
-so malicious filenames cannot overwrite server files.
+Validates uploaded file extensions, saves files safely with unique names,
+and resolves requested upload paths safely against directory traversal.
 """
 
 import os
+import posixpath
 import uuid
 from werkzeug.utils import secure_filename
 
@@ -41,3 +42,37 @@ def save_uploaded_file(file_storage, upload_folder, subfolder, allowed_extension
     file_storage.save(full_path)
 
     return f"{subfolder}/{unique_name}"
+
+
+def resolve_safe_upload_path(upload_folder, requested_path):
+    """
+    Validate and resolve a relative upload path safely within upload_folder.
+    Rejects null bytes, backslashes, absolute paths, hidden files, and '..' traversal.
+    Returns (normalized_rel_path, real_upload_dir, real_target_path) or (None, None, None).
+    """
+    if not requested_path or "\x00" in requested_path or "\\" in requested_path:
+        return None, None, None
+
+    if requested_path.startswith("/") or ":" in requested_path:
+        return None, None, None
+
+    raw_parts = requested_path.split("/")
+    if any(part in ("", ".", "..") or part.startswith(".") for part in raw_parts):
+        return None, None, None
+
+    normalized = posixpath.normpath("/".join(raw_parts))
+    if normalized.startswith(".") or normalized.startswith("/"):
+        return None, None, None
+
+    real_upload_dir = os.path.realpath(upload_folder)
+    real_target = os.path.realpath(os.path.join(real_upload_dir, *normalized.split("/")))
+
+    try:
+        common = os.path.commonpath([real_upload_dir, real_target])
+    except ValueError:
+        return None, None, None
+
+    if common != real_upload_dir or real_target == real_upload_dir:
+        return None, None, None
+
+    return normalized, real_upload_dir, real_target

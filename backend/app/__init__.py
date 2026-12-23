@@ -10,6 +10,7 @@ import os
 from flask import Flask, jsonify, send_from_directory
 from app.config import Config
 from app.extensions import cors, init_db, jwt, mail
+from app.middleware.auth_middleware import get_current_user, role_required
 from app.models.indexes import ensure_indexes
 from app.routes.appointment_routes import appointment_bp
 from app.routes.auth_routes import auth_bp
@@ -20,8 +21,10 @@ from app.routes.report_routes import report_bp
 from app.routes.user_routes import user_bp
 from app.routes.vaccine_routes import vaccine_bp
 from app.routes.vaccination_routes import vaccination_bp
+from app.services.linking_service import is_parent_verified
 from app.services.scheduler_service import init_scheduler
 from app.services.seed_service import seed_initial_data
+from app.utils.file_utils import resolve_safe_upload_path
 
 
 def create_app(config_overrides=None):
@@ -82,13 +85,36 @@ def create_app(config_overrides=None):
             status_code = 503
         return jsonify({"status": "ok" if status_code == 200 else "degraded", "database": db_status}), status_code
 
-    # Safe uploaded file serving endpoint
+    # Protected uploaded file serving endpoint (JWT + RBAC + ownership + traversal guard)
     @app.route("/api/uploads/<path:filename>", methods=["GET"])
+    @role_required("admin", "staff", "parent")
     def serve_upload(filename):
-        full_path = os.path.join(app.config["UPLOAD_FOLDER"], filename)
-        if not os.path.isfile(full_path):
+        safe_rel_path, real_upload_dir, real_target = resolve_safe_upload_path(
+            app.config["UPLOAD_FOLDER"], filename
+        )
+        if not safe_rel_path:
+            return jsonify({"error": "Access denied. Invalid file path."}), 403
+
+        user = get_current_user()
+        if user.get("role") == "parent":
+            if not is_parent_verified(user):
+                return jsonify({"error": "Access denied. Please verify your parent account first."}), 403
+            owns_file = db.children.find_one(
+                {
+                    "parent_id": user["_id"],
+                    "$or": [
+                        {"child_photo": safe_rel_path},
+                        {"birth_certificate": safe_rel_path},
+                    ],
+                }
+            )
+            if not owns_file:
+                return jsonify({"error": "Access denied. You can only access files for your own child."}), 403
+
+        if not os.path.isfile(real_target):
             return jsonify({"error": "Uploaded file not found."}), 404
-        return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
+
+        return send_from_directory(real_upload_dir, safe_rel_path)
 
     # Consistent JWT error handlers
     @jwt.expired_token_loader

@@ -6,8 +6,11 @@ test database ('vaxicare_test') that is cleaned before and after the suite.
 """
 
 from datetime import date, timedelta
+import io
 import os
+import shutil
 import sys
+import tempfile
 import pytest
 
 # Ensure backend directory is importable
@@ -24,11 +27,13 @@ from app.services.reminder_service import run_reminder_check
 def app_ctx():
     """Create a Flask test app connected to an isolated MongoDB test database."""
     test_db_name = "vaxicare_test"
+    upload_dir = tempfile.mkdtemp(prefix="vaxicare_test_uploads_")
     app = create_app(
         {
             "TESTING": True,
             "ENABLE_SCHEDULER": False,
             "MONGO_DB_NAME": test_db_name,
+            "UPLOAD_FOLDER": upload_dir,
         }
     )
     # Reset and re-initialize clean test DB
@@ -39,10 +44,12 @@ def app_ctx():
             "TESTING": True,
             "ENABLE_SCHEDULER": False,
             "MONGO_DB_NAME": test_db_name,
+            "UPLOAD_FOLDER": upload_dir,
         }
     )
     yield app
     ext.mongo_client.drop_database(test_db_name)
+    shutil.rmtree(upload_dir, ignore_errors=True)
 
 
 @pytest.fixture()
@@ -500,3 +507,133 @@ def test_parent_child_linking_workflow(client):
     p_dash_multi = client.get("/api/reports/dashboard", headers=_auth_header(kavya_token)).get_json()
     assert p_dash_multi["summary"]["total_children"] == 2
     assert {c["child_name"] for c in p_dash_multi["children"]} == {"Diya Nair", "Arjun Nair"}
+
+
+def test_uploads_authentication_authorization_and_path_traversal(client):
+    staff_token = _login(client, "staff@vaxicare.com", "Staff@123")
+    admin_token = _login(client, "admin@vaxicare.com", "Admin@123")
+    owner_parent_token = _login(client, "rohan.parent@example.com", "Password123")
+    other_parent_token = _login(client, "parent@vaxicare.com", "Parent@123")
+
+    # Create an unverified parent account to verify they cannot access uploads
+    unverified_reg = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Unverified Parent",
+            "email": "unverified.upload@example.com",
+            "phone": "9811122233",
+            "password": "Password123",
+        },
+    )
+    assert unverified_reg.status_code == 201
+    unverified_token = unverified_reg.get_json()["access_token"]
+
+    dob_str = (date.today() - timedelta(days=10)).strftime("%Y-%m-%d")
+    form_data = {
+        "child_name": "Tara Kapoor",
+        "date_of_birth": dob_str,
+        "gender": "Female",
+        "parent_name": "Rohan Kapoor",
+        "father_name": "Rohan Kapoor",
+        "mother_name": "Meera Kapoor",
+        "parent_phone": "9876501234",
+        "parent_email": "rohan.parent@example.com",
+        "address": "45 Park Lane",
+        "district": "Bengaluru Urban",
+        "state": "Karnataka",
+        "pin_code": "560002",
+        "hospital_name": "City Care Children's Hospital",
+        "doctor_name": "Dr. Arvind Rao",
+        "nurse_name": "Nurse Priya Sharma",
+        "child_photo": (io.BytesIO(b"fake-jpg-bytes"), "baby.jpg"),
+        "birth_certificate": (io.BytesIO(b"%PDF-1.4 sample"), "cert.pdf"),
+    }
+
+    reg_res = client.post(
+        "/api/children",
+        data=form_data,
+        content_type="multipart/form-data",
+        headers=_auth_header(staff_token),
+    )
+    assert reg_res.status_code == 201, reg_res.get_json()
+    child = reg_res.get_json()["child"]
+    photo_path = child["child_photo"]
+    cert_path = child["birth_certificate"]
+    assert photo_path.startswith("photos/")
+    assert cert_path.startswith("certificates/")
+
+    # 1. Unauthenticated requests must receive 401
+    assert client.get(f"/api/uploads/{photo_path}").status_code == 401
+    assert client.get(f"/api/uploads/{cert_path}").status_code == 401
+
+    # 2. Invalid JWT token must receive 401
+    assert (
+        client.get(
+            f"/api/uploads/{photo_path}",
+            headers={"Authorization": "Bearer invalid.jwt.token"},
+        ).status_code
+        == 401
+    )
+
+    # 3. Path traversal and hidden dotfile requests must be rejected (403)
+    for bad_path in [
+        "../.env",
+        "photos/../../.env",
+        "..\\app\\config.py",
+        ".gitkeep",
+    ]:
+        resp = client.get(f"/api/uploads/{bad_path}", headers=_auth_header(staff_token))
+        assert resp.status_code == 403, (bad_path, resp.status_code, resp.get_json())
+
+    # 4. Unrelated parent and unverified parent must receive 403
+    assert (
+        client.get(
+            f"/api/uploads/{photo_path}", headers=_auth_header(other_parent_token)
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/uploads/{cert_path}", headers=_auth_header(other_parent_token)
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/uploads/{photo_path}", headers=_auth_header(unverified_token)
+        ).status_code
+        == 403
+    )
+
+    # 5. Linked verified parent can download their own child's files (200)
+    owner_photo = client.get(
+        f"/api/uploads/{photo_path}", headers=_auth_header(owner_parent_token)
+    )
+    assert owner_photo.status_code == 200
+    assert owner_photo.data == b"fake-jpg-bytes"
+
+    owner_cert = client.get(
+        f"/api/uploads/{cert_path}", headers=_auth_header(owner_parent_token)
+    )
+    assert owner_cert.status_code == 200
+    assert owner_cert.data == b"%PDF-1.4 sample"
+
+    # 6. Staff and Admin can access uploaded files (200) and get 404 on missing files
+    staff_doc = client.get(
+        f"/api/uploads/{cert_path}", headers=_auth_header(staff_token)
+    )
+    assert staff_doc.status_code == 200
+    assert staff_doc.data == b"%PDF-1.4 sample"
+
+    admin_doc = client.get(
+        f"/api/uploads/{photo_path}", headers=_auth_header(admin_token)
+    )
+    assert admin_doc.status_code == 200
+    assert admin_doc.data == b"fake-jpg-bytes"
+
+    assert (
+        client.get(
+            "/api/uploads/photos/does-not-exist.jpg", headers=_auth_header(staff_token)
+        ).status_code
+        == 404
+    )

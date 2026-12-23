@@ -167,6 +167,31 @@ export default function ChildDetailPage() {
     }
   };
 
+  const handleDownloadUpload = async (filePath, label) => {
+    if (!filePath) return;
+    setError("");
+    try {
+      const cleanPath = String(filePath).replace(/^\/+/, "");
+      const res = await api.get(`/uploads/${cleanPath}`, {
+        responseType: "blob",
+      });
+      const ext = cleanPath.includes(".") ? cleanPath.split(".").pop() : "bin";
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute(
+        "download",
+        `${child?.child_id || "child"}_${label}.${ext}`
+      );
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to download uploaded document."));
+    }
+  };
+
   if (loading) {
     return (
       <DashboardLayout title="Child Profile & Schedule">
@@ -206,6 +231,28 @@ export default function ChildDetailPage() {
                 <DownloadIcon size={15} />
                 <span>Download CSV History</span>
               </Button>
+              {child.child_photo && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleDownloadUpload(child.child_photo, "photo")}
+                >
+                  <DownloadIcon size={15} />
+                  <span>Child Photo</span>
+                </Button>
+              )}
+              {child.birth_certificate && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    handleDownloadUpload(child.birth_certificate, "birth_certificate")
+                  }
+                >
+                  <DownloadIcon size={15} />
+                  <span>Birth Certificate</span>
+                </Button>
+              )}
               {canEdit && (
                 <Button
                   size="sm"
