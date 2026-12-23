@@ -47,12 +47,6 @@ export default function LoginPage() {
     }
   };
 
-  const fillDemo = (demoEmail, demoPass) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
-    setError("");
-  };
-
   return (
     <div className="auth-split-page">
       {/* LEFT: Healthcare Showcase Panel */}
@@ -201,66 +195,6 @@ export default function LoginPage() {
               Create a Parent Account
             </Link>
           </p>
-
-          <div className="demo-box">
-            <div className="demo-box-title">
-              <span>Demo Portal Accounts</span>
-              <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 500 }}>
-                Click to autofill
-              </span>
-            </div>
-            <div className="demo-account-row">
-              <button
-                type="button"
-                onClick={() => fillDemo("admin@vaxicare.com", "Admin@123")}
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "var(--primary)",
-                  cursor: "pointer",
-                  font: "inherit",
-                  padding: 0,
-                  textAlign: "left",
-                }}
-              >
-                Admin: admin@vaxicare.com / Admin@123
-              </button>
-            </div>
-            <div className="demo-account-row">
-              <button
-                type="button"
-                onClick={() => fillDemo("staff@vaxicare.com", "Staff@123")}
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "var(--primary)",
-                  cursor: "pointer",
-                  font: "inherit",
-                  padding: 0,
-                  textAlign: "left",
-                }}
-              >
-                Staff: staff@vaxicare.com / Staff@123
-              </button>
-            </div>
-            <div className="demo-account-row">
-              <button
-                type="button"
-                onClick={() => fillDemo("parent@vaxicare.com", "Parent@123")}
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "var(--primary)",
-                  cursor: "pointer",
-                  font: "inherit",
-                  padding: 0,
-                  textAlign: "left",
-                }}
-              >
-                Parent: parent@vaxicare.com / Parent@123
-              </button>
-            </div>
-          </div>
         </div>
       </main>
     </div>

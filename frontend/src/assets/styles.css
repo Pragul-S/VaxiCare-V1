@@ -1617,34 +1617,6 @@ a:hover {
   margin-top: 6px;
 }
 
-.demo-box {
-  margin-top: 20px;
-  padding: 14px 16px;
-  background-color: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 12.5px;
-  color: var(--slate);
-}
-
-.demo-box-title {
-  font-weight: 700;
-  color: var(--slate-dark);
-  margin-bottom: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.demo-account-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 3px 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-}
-
 /* ==========================================================================
    Spinner & Empty State
    ========================================================================== */
@@ -1825,9 +1797,5 @@ a:hover {
 
   .pagination {
     justify-content: space-between;
-  }
-
-  .demo-account-row {
-    flex-direction: column;
   }
 }
