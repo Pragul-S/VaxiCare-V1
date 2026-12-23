@@ -1,0 +1,51 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+.pytest_cache/
+
+# Environment & Secret Configuration Files
+.env
+.env.*
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+*.pem
+*.key
+
+# Node & Frontend Build Outputs
+node_modules/
+frontend/node_modules/
+build/
+dist/
+frontend/build/
+frontend/dist/
+
+# Uploads & Local Database Files
+backend/uploads/*
+!backend/uploads/.gitkeep
+*.db
+*.sqlite
+
+# IDE & Editor Files
+.vscode/
+.idea/
+*.swp
+*.swo
+*.iml
+
+# Logs, OS & Temporary Files
+*.log
+npm-debug.log*
+yarn-debug.log*
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
